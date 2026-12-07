@@ -1,20 +1,16 @@
-//! SigmaOS-configuration-diff — CLI over the persistent configuration store.
+//! SigmaOS-configuration-diff — config diff CLI.
 //!
 //! Commands:
-//!   configuration add <id> <name> [kind] [detail]
-//!   configuration list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   cfgdiff FILE_A FILE_B           Unified diff of two files
+//!   cfgdiff --dirs DIR_A DIR_B      Recursive directory comparison
+//!   cfgdiff --status FILE_A FILE_B  Same/Added/Removed/Changed only
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_CONFIGURATION_DIFF_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/configuration-diff.db`.
+//! Pure std implementation (LCS diff, no external diff tools).
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use configuration_diff::{Configuration, ConfigurationDiff, Event};
+use configuration_diff::{diff_dirs, diff_text, render_unified, status_paths, EntryStatus};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-configuration-diff: {msg}");
@@ -23,142 +19,112 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-configuration-diff [--store PATH] <command>\n\
+        "usage: sigmaos-configuration-diff <command>\n\
          \n\
          commands:\n\
-         \x20 configuration add <id> <name> [kind] [detail]\n\
-         \x20 configuration list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 FILE_A FILE_B              unified diff of two files\n\
+         \x20 --dirs DIR_A DIR_B         recursive directory diff\n\
+         \x20 --status PATH_A PATH_B     status only"
     );
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_CONFIGURATION_DIFF_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/configuration-diff.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/configuration-diff.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("configuration-diff.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
+fn status_name(s: EntryStatus) -> &'static str {
+    match s {
+        EntryStatus::Same => "same",
+        EntryStatus::Added => "added",
+        EntryStatus::Removed => "removed",
+        EntryStatus::Changed => "changed",
     }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match ConfigurationDiff::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
 
-    let mut dirty = false;
-    match cmd {
-        "configuration" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_configuration(Configuration {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    if args[0] == "--dirs" {
+        let (Some(a), Some(b)) = (args.get(1), args.get(2)) else {
+            usage()
+        };
+        return match diff_dirs(Path::new(a), Path::new(b)) {
+            Ok(diffs) => {
+                let mut changed = 0;
+                for d in &diffs {
+                    if d.status != EntryStatus::Same {
+                        changed += 1;
+                        println!("{}\t{}", status_name(d.status), d.rel.display());
+                    }
+                }
+                println!("-- {} entries, {} differ", diffs.len(), changed);
+                if changed == 0 {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(1)
                 }
             }
-            Some("list") => {
-                for it in store.configurations() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
-            }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("configurations: {}", store.configuration_count());
-            println!("events: {}", store.event_count());
-        }
-        _ => usage(),
+            Err(e) => fail(e),
+        };
     }
 
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
+    if args[0] == "--status" {
+        let (Some(a), Some(b)) = (args.get(1), args.get(2)) else {
+            usage()
+        };
+        return match status_paths(Path::new(a), Path::new(b)) {
+            Ok(s) => {
+                println!("{}", status_name(s));
+                if s == EntryStatus::Same {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(1)
+                }
+            }
+            Err(e) => fail(e),
+        };
     }
-    ExitCode::SUCCESS
+
+    let (Some(a), Some(b)) = (args.first(), args.get(1)) else {
+        usage()
+    };
+    let pa = Path::new(a);
+    let pb = Path::new(b);
+    if pa.is_dir() || pb.is_dir() {
+        return match diff_dirs(pa, pb) {
+            Ok(diffs) => {
+                for d in &diffs {
+                    println!("{}\t{}", status_name(d.status), d.rel.display());
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        };
+    }
+
+    let a_bytes = match std::fs::read(pa) {
+        Ok(b) => b,
+        Err(e) => return fail(e),
+    };
+    let b_bytes = match std::fs::read(pb) {
+        Ok(b) => b,
+        Err(e) => return fail(e),
+    };
+    if a_bytes.contains(&0) || b_bytes.contains(&0) {
+        return fail(format_args!("{} or {} looks binary", a, b));
+    }
+    let lines = diff_text(
+        &String::from_utf8_lossy(&a_bytes),
+        &String::from_utf8_lossy(&b_bytes),
+    );
+    if lines
+        .iter()
+        .all(|l| matches!(l, configuration_diff::DiffLine::Context { .. }))
+    {
+        println!("files identical");
+        ExitCode::SUCCESS
+    } else {
+        print!("{}", render_unified(a, b, &lines));
+        ExitCode::from(1)
+    }
 }
