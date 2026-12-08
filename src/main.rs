@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-configuration-diff — config diff CLI.
 //!
 //! Commands:
