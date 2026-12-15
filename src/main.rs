@@ -18,16 +18,21 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-configuration-diff <command>\n\
+const USAGE: &str = "usage: sigmaos-configuration-diff <command>\n\
          \n\
          commands:\n\
          \x20 FILE_A FILE_B              unified diff of two files\n\
          \x20 --dirs DIR_A DIR_B         recursive directory diff\n\
-         \x20 --status PATH_A PATH_B     status only"
-    );
+         \x20 --status PATH_A PATH_B     status only";
+
+fn usage() -> ! {
+    eprintln!("{USAGE}");
     std::process::exit(2);
+}
+
+fn help() -> ! {
+    println!("{USAGE}");
+    std::process::exit(0);
 }
 
 fn status_name(s: EntryStatus) -> &'static str {
@@ -42,7 +47,7 @@ fn status_name(s: EntryStatus) -> &'static str {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        usage();
+        help();
     }
 
     if args[0] == "--dirs" {
