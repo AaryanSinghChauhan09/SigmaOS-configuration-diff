@@ -1,6 +1,6 @@
 ---
 name: sigmaos-configuration-diff-maintenance
-description: Maintain SigmaOS-configuration-diff (system): Configuration Diff
+description: "Maintain SigmaOS-configuration-diff (system): Configuration Diff"
 ---
 
 # SigmaOS-configuration-diff Maintenance & Parity Skill
