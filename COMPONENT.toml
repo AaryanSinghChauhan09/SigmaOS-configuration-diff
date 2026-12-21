@@ -7,7 +7,7 @@ description = "Configuration Diff"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-configuration-diff"]
 depends_on = []
 
 [maturity]
