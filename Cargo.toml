@@ -3,7 +3,7 @@ name = "SigmaOS-configuration-diff"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS configuration-diff component - declarative_config"
+description = "Real file and directory diffing."
 
 [lib]
 name = "configuration_diff"
