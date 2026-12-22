@@ -4,7 +4,7 @@ Configuration Diff
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-configuration-diff`
 - **Maturity:** Implemented
 - **Language:** rust
 
