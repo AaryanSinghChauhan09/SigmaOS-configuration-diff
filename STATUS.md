@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Configuration Diff
+- **Description:** Real file and directory diffing.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-configuration-diff` · Version `0.1.0` · Kind `declarative_config` · Category `Declarative Config`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

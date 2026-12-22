@@ -1,6 +1,6 @@
 # SigmaOS-configuration-diff Component Wiki
 
-Configuration Diff
+Real file and directory diffing.
 
 ## Component contract
 

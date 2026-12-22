@@ -1,6 +1,6 @@
 # SigmaOS-configuration-diff
 
-- **Description:** Configuration Diff
+- **Description:** Real file and directory diffing.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~531 non-empty LOC
 - **Tests:** `tests/` present

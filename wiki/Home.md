@@ -1,10 +1,10 @@
 # SigmaOS-configuration-diff
 
-Configuration Diff
+Real file and directory diffing.
 
 ## Overview
 
-`SigmaOS-configuration-diff` — Configuration Diff. It follows the fleet-wide
+`SigmaOS-configuration-diff` — Real file and directory diffing.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
